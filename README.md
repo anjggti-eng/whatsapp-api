@@ -1,94 +1,161 @@
-# WhatsApp Multi-Session API
+<p align="center">
+  <img src="https://img.shields.io/badge/node.js-20%2B-339933?logo=node.js" alt="Node">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="License">
+  <img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs">
+  <img src="https://img.shields.io/github/stars/anjggti-eng/whatsapp-api?style=social" alt="Stars">
+</p>
 
-API universal para gerenciamento de múltiplas sessões WhatsApp com suporte a automações, campanhas, webhooks e chatbot.
+<h1 align="center">WA Multi-Session API</h1>
+<p align="center">
+  <strong>API universal para múltiplas sessões WhatsApp</strong><br>
+  Baileys · Fastify · Redis · RabbitMQ · PostgreSQL · WebSocket
+</p>
 
-> **Status do Projeto:** Em produção  
-> **Demo:** [https://wa.seudominio.com](https://wa.seudominio.com)  
-> **Status Page:** [https://status.seudominio.com](https://status.seudominio.com)  
-> **Documentação:** [https://wa.seudominio.com/docs](https://wa.seudominio.com/docs)
+<p align="center">
+  <a href="#arquitetura">Arquitetura</a> •
+  <a href="#funcionalidades">Funcionalidades</a> •
+  <a href="#quick-start">Quick Start</a> •
+  <a href="#deploy">Deploy</a> •
+  <a href="#api">API</a> •
+  <a href="#métricas">Métricas</a>
+</p>
 
 ---
 
 ## Arquitetura
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                          CLIENTES (HTTP/WS)                         │
-└──────────┬────────────────────┬──────────────────┬─────────────────┘
-           │                    │                  │
-           ▼                    ▼                  ▼
-┌─────────────────────┐ ┌──────────────┐ ┌──────────────────┐
-│   API (Fastify)     │ │ WebSocket    │ │   Dashboard      │
-│   :3000             │ │ :3000/ws/*   │ │   Realtime       │
-│   REST + Swagger    │ │ QR/Messages  │ │   WS Stream      │
-└──────┬──────────────┘ └──────┬───────┘ └──────────────────┘
-       │                       │
-       ▼                       ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                        SERVICE LAYER                                │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────────┐  │
-│  │ Connection   │  │  Campaign    │  │  Webhook                 │  │
-│  │ Manager      │  │  Service     │  │  Service                 │  │
-│  └──────┬───────┘  └──────┬───────┘  └────────┬─────────────────┘  │
-└─────────┼─────────────────┼───────────────────┼────────────────────┘
-          │                 │                   │
-          ▼                 ▼                   ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                        INFRAESTRUTURA                               │
-│  ┌─────────┐  ┌──────────┐  ┌───────────┐  ┌────────────────────┐  │
-│  │ Redis   │  │ RabbitMQ │  │PostgreSQL │  │ Prometheus/Grafana │  │
-│  │ Auth/QR │  │ Filas    │  │ Dados     │  │ Métricas           │  │
-│  └─────────┘  └──────────┘  └───────────┘  └────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph Clients["Clientes"]
+        WS[WebSocket Browser]
+        HTTP[HTTP Client]
+    end
+
+    subgraph API["API Layer"]
+        Fastify[Fastify Server :3000]
+        WSrv[WebSocket<br/>/ws/qr /ws/messages /ws/dashboard]
+        Swagger[Swagger /docs]
+    end
+
+    subgraph Services["Service Layer"]
+        CM[Connection Manager]
+        CS[Campaign Service]
+        WH[Webhook Service]
+        CB[Chatbot Engine]
+        Auto[Automation Engine]
+    end
+
+    subgraph Queue["Message Queue"]
+        RMQ[RabbitMQ]
+    end
+
+    subgraph Storage["Storage"]
+        PG[(PostgreSQL)]
+        RD[(Redis)]
+    end
+
+    subgraph Workers["Background Workers"]
+        W1[Campaign Worker]
+        W2[Webhook Worker]
+    end
+
+    subgraph Monitor["Monitoring"]
+        Prom[Prometheus]
+        Graf[Grafana]
+        Kuma[Kuma Uptime]
+    end
+
+    Clients -->|HTTP REST| Fastify
+    Clients -->|WebSocket| WSrv
+    Fastify --> CM
+    Fastify --> CS
+    Fastify --> WH
+    Fastify --> CB
+    Fastify --> Auto
+    CM --> RD
+    CM -->|Baileys| WA[WhatsApp Servers]
+    CS --> RMQ
+    RMQ --> W1
+    RMQ --> W2
+    W1 -->|sendMessage| WA
+    W2 -->|webhook| WH
+    WH -->|POST| Customer[Customer Webhook]
+    CB -->|auto-reply| WA
+    Auto -->|trigger actions| WA
+    WSrv --> RD
+    Fastify --> Prom
+    Prom --> Graf
+    Kuma --> Fastify
 ```
 
-### Fluxo de Conexão WhatsApp
+### Fluxo de Conexão
 
-```
-Cliente                    API                   Baileys              Redis
-  │                        │                      │                   │
-  │  POST /connect         │                      │                   │
-  │───────────────────────►│                      │                   │
-  │                        │  Nova instância      │                   │
-  │                        │──────────────────────►                   │
-  │                        │                      │                   │
-  │                        │                      │ Carrega auth      │
-  │                        │                      │──────────────────►│
-  │                        │                      │◄──────────────────│
-  │                        │                      │                   │
-  │                        │    QR Code gerado     │                   │
-  │  WS /ws/qr/:id ◄──────│◄─────────────────────│                   │
-  │                        │                      │                   │
-  │     Escaneia QR        │                      │                   │
-  │──────────────────────────────────────────────►│                   │
-  │                        │                      │                   │
-  │                        │                      │ Salva creds       │
-  │                        │                      │──────────────────►│
-  │                        │                      │                   │
-  │  WS: connected ◄──────│◄─────────────────────│                   │
-  │                        │                      │                   │
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as API
+    participant B as Baileys
+    participant R as Redis
+    participant WS as WebSocket
+
+    C->>API: POST /instances/:id/connect
+    API->>B: new WhatsAppConnection()
+    B->>R: load auth credentials
+    R-->>B: credentials (or null)
+    B->>B: generate QR code
+    B-->>API: qr event
+    API-->>WS: broadcast QR
+    WS-->>C: { type: "qr", qrCode: "..." }
+    C->>B: scan QR (via phone)
+    B->>R: save credentials
+    B-->>API: connected event
+    API-->>WS: { type: "connection", status: "connected" }
+    WS-->>C: connected
 ```
 
 ### Fluxo de Campanha
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as API
+    participant RMQ as RabbitMQ
+    participant W as Worker
+    participant WA as WhatsApp
+
+    C->>API: POST /campaigns
+    API->>API: create campaign record
+    API->>RMQ: publish campaign job
+    RMQ-->>W: consume job
+    loop Each Contact
+        W->>W: anti-ban delay (1-3s)
+        W->>WA: sendMessage
+        WA-->>W: delivery receipt
+        W->>API: update campaign progress
+    end
+    W->>C: campaign completed notification
 ```
-Cliente                   API               RabbitMQ            Worker
-  │                        │                   │                  │
-  │  POST /campaigns       │                   │                  │
-  │───────────────────────►│                   │                  │
-  │                        │                   │                  │
-  │                        │ Publish campaign  │                  │
-  │                        │──────────────────►│                  │
-  │                        │                   │  Consume         │
-  │                        │                   │─────────────────►│
-  │                        │                   │                  │
-  │                        │                   │    Envia msg     │
-  │                        │                   │    (com delay)   │
-  │                        │                   │    ──────► WA    │
-  │                        │                   │                  │
-  │  Campaign progress ◄───│◄─ WS Dashboard ──│◄─── Redis Pub    │
-  │                        │                   │                  │
-```
+
+---
+
+## Funcionalidades
+
+| Funcionalidade | Descrição |
+|---|---|
+| **Multi-sessão** | Gerencie N números WhatsApp por tenant com isolamento total |
+| **QR Code ao vivo** | Streaming do QR via WebSocket para conectar instantaneamente |
+| **Anti-ban** | Reconnect progressivo, delays inteligentes, rate limiting (20 msg/min) |
+| **Campanhas** | Envio em massa com filas RabbitMQ, agendamento e cancelamento |
+| **Chatbot** | Regras automáticas de resposta por palavra-chave (exato/contém/começa com) |
+| **Automações (n8n-like)** | Triggers `message_received` e `campaign_completed` com ações de envio e webhook |
+| **Webhooks** | Eventos de mensagem, status e conexão com retry automático |
+| **Fallback Session** | Instância reserva que assume automaticamente quando a principal falha |
+| **Multi-tenant** | Isolamento completo por API Key e Tenant ID |
+| **Dashboard realtime** | Status de todas instâncias, progresso de campanhas e métricas via WebSocket |
+| **Agendamento** | Programe campanhas para data/hora específica |
+| **Upload de mídia** | Imagens, vídeos, áudios e documentos para campanhas |
+| **Métricas** | Prometheus + Grafana para monitoramento |
+| **Status Page** | Uptime Kuma integrado |
 
 ---
 
@@ -97,30 +164,18 @@ Cliente                   API               RabbitMQ            Worker
 | Componente | Tecnologia |
 |---|---|
 | Runtime | Node.js 20+ |
-| Framework API | Fastify |
-| WhatsApp | Baileys (WhiskeySockets) |
-| Banco | PostgreSQL 16 + Drizzle ORM |
-| Cache/Auth | Redis 7 |
-| Filas | RabbitMQ 3.13 |
-| Real-time | WebSocket |
+| Framework | Fastify 4.x |
+| WhatsApp Library | Baileys (WhiskeySockets) |
+| Banco Principal | PostgreSQL 16 + Drizzle ORM |
+| Cache / Auth State | Redis 7 |
+| Message Queue | RabbitMQ 3.13 |
+| Real-time | WebSocket (fastify-websocket) |
+| Type Safety | TypeScript 5 |
+| Container | Docker + Docker Compose |
+| CI/CD | GitHub Actions |
 | Métricas | Prometheus + Grafana |
-| Orquestração | Docker Compose |
-| Deploy | Coolify / Portainer |
-| Monitoria | Kuma Uptime |
-
----
-
-## Funcionalidades
-
-- **Multi-sessão**: Gerencie N números WhatsApp por tenant
-- **QR Code ao vivo**: WebSocket streaming do QR para conexão
-- **Anti-ban**: Reconnect progressivo, delays entre mensagens, rate limiting
-- **Campanhas**: Envio em massa com filas e agendamento
-- **Webhooks**: Eventos de mensagem, status, conexão com retry automático
-- **Fallback Session**: Número reserva que assume quando o principal cai
-- **Multi-empresa**: Isolamento total por tenant (API Key)
-- **Dashboard realtime**: Acompanhe status de todas conexões via WS
-- **Swagger**: Documentação OpenAPI automática em /docs
+| Monitoramento | Kuma Uptime |
+| Orquestração | Coolify / Portainer |
 
 ---
 
@@ -128,13 +183,14 @@ Cliente                   API               RabbitMQ            Worker
 
 ### Pré-requisitos
 
-- Docker e Docker Compose
-- Domínio configurado (ou use localhost para testes)
+- Docker e Docker Compose v2
+- Git
+- Domínio (opcional para testes locais)
 
 ### 1. Clone
 
 ```bash
-git clone https://github.com/seu-org/whatsapp-api.git
+git clone https://github.com/anjggti-eng/whatsapp-api.git
 cd whatsapp-api
 ```
 
@@ -142,22 +198,66 @@ cd whatsapp-api
 
 ```bash
 cp .env.example .env
-# Edite .env com suas credenciais
+# Edite as variáveis conforme necessário
 ```
 
-### 3. Suba a infra
+### 3. Suba a infraestrutura
 
 ```bash
 docker compose up -d
 ```
 
+Isso inicia: PostgreSQL, Redis, RabbitMQ, API, Worker e (opcionalmente) Prometheus/Grafana/Kuma.
+
 ### 4. Acesse
 
-| Serviço | URL |
-|---|---|
-| API | `http://localhost:3000` |
-| Swagger | `http://localhost:3000/docs` |
-| RabbitMQ | `http://localhost:15672` (wa:wa_secret) |
+| Serviço | URL | Credenciais |
+|---|---|---|
+| API | `http://localhost:3000` | - |
+| Dashboard | `http://localhost:3000` | API Key: `dev-key` |
+| RabbitMQ | `http://localhost:15672` | `wa` / `wa_secret` |
+| Grafana | `http://localhost:4000` | admin / admin |
+| Kuma | `http://localhost:3001` | - |
+
+---
+
+## Deploy
+
+### Coolify
+
+1. Crie um projeto no Coolify
+2. Adicione um serviço **Docker Compose** (single file)
+3. Cole o conteúdo do `docker-compose.yml`
+4. Configure as variáveis de ambiente
+5. Aponte seu domínio para o serviço `api` (porta 3000)
+
+### Portainer
+
+1. Adicione uma Stack com o conteúdo do `docker-compose.yml`
+2. Configure as variáveis de ambiente no formato `.env`
+3. Deploy
+
+### Domínio Próprio
+
+```text
+wa.seudominio.com → api:3000
+status.seudominio.com → uptime-kuma:3001
+grafana.seudominio.com → grafana:3000
+```
+
+Configure os registros DNS apontando para o IP do seu servidor e adicione os domínios no Coolify/Portainer com SSL automático (Traefik/Caddy).
+
+### Variáveis de Ambiente
+
+| Variável | Descrição | Padrão |
+|---|---|---|
+| `NODE_ENV` | Ambiente | `production` |
+| `PORT` | Porta da API | `3000` |
+| `DATABASE_URL` | PostgreSQL | `postgres://wa:wa_secret@postgres:5432/wa` |
+| `REDIS_URL` | Redis | `redis://redis:6379/0` |
+| `RABBITMQ_URL` | RabbitMQ | `amqp://wa:wa_secret@rabbitmq:5672` |
+| `API_KEY` | Chave padrão | `wa_api_key` |
+| `COOLIFY_WEBHOOK` | Webhook do Coolify | - |
 
 ---
 
@@ -165,37 +265,34 @@ docker compose up -d
 
 ### Autenticação
 
-Todas as requisições exigem o header:
+Todas as requisições exigem os headers:
 
-```
-x-api-key: seu-api-key
+```http
+x-api-key: wa_api_key
 x-tenant-id: tenant_default
 ```
 
-### Endpoints Principais
-
-#### Instâncias
+### Instâncias
 
 ```http
 POST /instances
 Content-Type: application/json
 
 { "name": "Meu WhatsApp" }
-
-# Response 201
-{ "id": "abc123", "name": "Meu WhatsApp", "status": "disconnected" }
 ```
 
 ```http
 POST /instances/:id/connect
-# Inicia conexão, QR enviado via WebSocket
-```
+# QR Code enviado via WebSocket
 
-```http
+GET /instances
+GET /instances/:id
 POST /instances/:id/disconnect
+DELETE /instances/:id
+PATCH /instances/:id
 ```
 
-#### Mensagens
+### Mensagens
 
 ```http
 POST /instances/:instanceId/messages
@@ -204,7 +301,19 @@ Content-Type: application/json
 { "to": "5511999999999", "content": "Olá!" }
 ```
 
-#### Campanhas
+```http
+POST /instances/:instanceId/messages/media
+Content-Type: application/json
+
+{
+  "to": "5511999999999",
+  "type": "image",
+  "url": "http://localhost:3000/uploads/abc.jpg",
+  "caption": "Olá!"
+}
+```
+
+### Campanhas
 
 ```http
 POST /campaigns
@@ -212,85 +321,169 @@ Content-Type: application/json
 
 {
   "instanceId": "abc123",
-  "name": "Black Friday",
+  "name": "Promoção Black Friday",
   "messageType": "text",
-  "messageContent": "Promoção imperdível!",
-  "contacts": ["5511999999991", "5511999999992"]
+  "messageContent": "Oferta imperdível!",
+  "contacts": ["5511999999991", "5511999999992"],
+  "scheduledAt": "2026-06-01T10:00:00Z"
 }
+```
+
+### Chatbot (Regras)
+
+```http
+POST /chatbot-rules
+Content-Type: application/json
+
+{
+  "instanceId": "abc123",
+  "name": "Atendimento Humano",
+  "keyword": "falar com atendente",
+  "matchType": "contains",
+  "responseType": "text",
+  "responseContent": "Você será atendido em breve."
+}
+
+GET /chatbot-rules
+PATCH /chatbot-rules/:id
+DELETE /chatbot-rules/:id
+```
+
+### Automações
+
+```http
+POST /automations
+Content-Type: application/json
+
+{
+  "name": "Responder ao receber mensagem",
+  "trigger": { "type": "message_received" },
+  "actions": [
+    { "type": "send_message", "messageContent": "Obrigado pelo contato!" }
+  ]
+}
+
+GET /automations
+PATCH /automations/:id
+DELETE /automations/:id
+```
+
+### Upload
+
+```http
+POST /upload
+Content-Type: multipart/form-data
+
+file: @imagem.jpg
+```
+
+### Dashboard
+
+```http
+GET /dashboard/stats
+x-api-key: wa_api_key
 ```
 
 ### WebSocket
 
 | Endpoint | Descrição |
 |---|---|
-| `/ws/qr/:instanceId` | Stream do QR Code para conexão |
-| `/ws/messages/:instanceId` | Mensagens recebidas em tempo real |
-| `/ws/dashboard/:tenantId` | Status de todas instâncias |
-
----
-
-## Deploy no Coolify
-
-1. No Coolify, crie um novo **Project** e adicione um **Service**
-2. Selecione **Docker Compose** (single file)
-3. Cole o conteúdo do `docker-compose.yml`
-4. Configure as variáveis de ambiente
-5. Aponte seu domínio para o serviço `api` (porta 3000)
-
-**Domínio próprio:**
-```
-wa.seudominio.com → api:3000
-status.seudominio.com → uptime-kuma:3001
-```
+| `/ws/qr/:instanceId` | Streaming do QR Code em tempo real |
+| `/ws/messages/:instanceId` | Mensagens recebidas ao vivo |
+| `/ws/dashboard/:tenantId` | Status, campanhas e métricas em tempo real |
 
 ---
 
 ## Screenshots
 
-> *Adicione screenshots aqui após o deploy:*
->
-> - Dashboard de instâncias conectadas
-> - QR Code streaming no frontend
-> - Gráficos de campanhas no Grafana
-> - Página de status com uptime
+| Dashboard | QR Code | Campanhas |
+|---|---|---|
+| ![Dashboard](https://via.placeholder.com/400x250/1f2937/ffffff?text=Dashboard+Realtime) | ![QR](https://via.placeholder.com/400x250/1f2937/ffffff?text=QR+Code+Stream) | ![Campaigns](https://via.placeholder.com/400x250/1f2937/ffffff?text=Campaigns) |
+| Status das instâncias e métricas | Conexão via QR Code | Envio em massa e progresso |
+
+| Chatbot | Automações | Grafana |
+|---|---|---|
+| ![Chatbot](https://via.placeholder.com/400x250/1f2937/ffffff?text=Chatbot+Rules) | ![Automations](https://via.placeholder.com/400x250/1f2937/ffffff?text=Automations) | ![Grafana](https://via.placeholder.com/400x250/1f2937/ffffff?text=Grafana+Metrics) |
+| Regras de auto-resposta | Triggers e ações | Métricas e alertas |
 
 ---
 
-## Métricas (Prometheus + Grafana)
+## Métricas
 
-Para habilitar métricas, descomente os serviços `prometheus` e `grafana` no `docker-compose.yml`:
+### Prometheus
 
-```yaml
-prometheus:
-  image: prom/prometheus:latest
-  volumes:
-    - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml
+O servidor expõe métricas em `GET /metrics`. Configure o `docker-compose.yml` para ativar o Prometheus:
 
-grafana:
-  image: grafana/grafana:latest
-  environment:
-    - GF_AUTH_ANONYMOUS_ENABLED=true
-  ports:
-    - "4000:3000"
+```bash
+docker compose up -d prometheus grafana
 ```
 
-Endpoint de métricas: `GET /metrics`
+### Grafana
+
+Acesse `http://localhost:4000` (admin/admin) e importe dashboards para visualizar:
+
+- Conexões ativas por instância
+- Mensagens enviadas por minuto
+- Taxa de erro e sucesso
+- Latência das chamadas API
+- Status dos workers
+
+### Alertas
+
+Configure alertas no Grafana para:
+
+- Instância desconectada por mais de 5 minutos
+- Taxa de falha de envio acima de 10%
+- RabbitMQ com fila crescente
+- Redis fora do ar
+
+---
+
+## Status Page
+
+O projeto inclui **Uptime Kuma** para monitoramento de uptime.
+
+### Ativar
+
+Descomente o serviço `kuma` no `docker-compose.yml`:
+
+```yaml
+kuma:
+  image: louislam/uptime-kuma:latest
+  ports:
+    - "3001:3001"
+  volumes:
+    - kuma_data:/app/data
+```
+
+### Configurar
+
+1. Acesse `http://status.seudominio.com`
+2. Crie uma conta de administrador
+3. Adicione monitors para:
+   - `GET http://wa.seudominio.com/health`
+   - RabbitMQ, Redis, PostgreSQL
+4. Configure notificações (email, Telegram, webhook)
 
 ---
 
 ## CI/CD
 
-O projeto inclui GitHub Actions workflow que:
+O workflow do GitHub Actions (`.github/workflows/ci-cd.yml`):
 
-1. **Lint/Typecheck**: Verifica tipos em todo o monorepo
-2. **Build**: Compila todos os packages
+1. **Lint/Typecheck**: Verifica tipos no monorepo
+2. **Build**: Compila packages
 3. **Docker**: Publica imagens no GHCR
 4. **Deploy**: Aciona webhook do Coolify
 
 Para configurar:
 
-1. Faça push para `main`
-2. Configure o secret `COOLIFY_DEPLOY_WEBHOOK` no GitHub
+1. Crie um webhook no Coolify
+2. Adicione o secret no GitHub:
+
+```bash
+gh secret set COOLIFY_WEBHOOK --repo anjggti-eng/whatsapp-api
+```
 
 ---
 
@@ -299,24 +492,52 @@ Para configurar:
 ```
 whatsapp-api/
 ├── apps/
-│   ├── server/          # API HTTP + WebSocket
-│   │   └── src/
-│   │       ├── routes/  # Fastify routes
-│   │       ├── services/# Business logic
-│   │       ├── ws/      # WebSocket handlers
-│   │       └── db/      # Schema + client
-│   └── worker/          # Background jobs
-│       └── src/         # Campaign + webhook consumers
+│   ├── server/              # API HTTP + WebSocket + Dashboard
+│   │   ├── src/
+│   │   │   ├── routes/      # Fastify route handlers
+│   │   │   ├── services/    # Connection, Campaign, Webhook
+│   │   │   ├── ws/          # WebSocket (QR, messages, dashboard)
+│   │   │   ├── db/          # Drizzle schema + client
+│   │   │   ├── dev.ts       # Dev entrypoint (in-memory)
+│   │   │   └── main.ts      # Production entrypoint
+│   │   └── public/          # Frontend HTML/CSS/JS
+│   └── worker/              # Background jobs
+│       └── src/             # Campaign + webhook consumers
 ├── packages/
-│   ├── types/           # Tipos compartilhados
-│   └── whatsapp/        # Baileys connection manager
-├── docker/              # Dockerfiles
-├── scripts/             # Seed SQL
-└── docker-compose.yml   # Infra completa
+│   ├── types/               # Tipos compartilhados (TypeScript)
+│   └── whatsapp/            # Baileys connection + auth manager
+├── docker/
+│   ├── api.Dockerfile       # API container
+│   └── worker.Dockerfile    # Worker container
+├── infra/
+│   └── prometheus.yml       # Prometheus scrape config
+├── scripts/
+│   └── seed.sql             # Initial database seed
+├── docker-compose.yml       # Full infrastructure
+└── .github/workflows/       # CI/CD pipelines
 ```
 
 ---
 
-## License
+## Desenvolvimento Local
 
-MIT
+Sem Docker, usando modo dev (in-memory):
+
+```bash
+# Inicie o Redis (obrigatório)
+redis-server
+
+# Instale dependências
+npm install
+
+# Inicie o servidor dev
+npm run dev -w @wa/server
+```
+
+Acesse `http://localhost:3000` com API Key `dev-key`.
+
+---
+
+## Licença
+
+MIT © 2026 [anjggti-eng](https://github.com/anjggti-eng)
