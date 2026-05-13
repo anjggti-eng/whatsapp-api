@@ -1,0 +1,16 @@
+{
+  "name": "whatsapp-api",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @wa/server dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "protobufjs", "@whiskeysockets/baileys"]
+  }
+}

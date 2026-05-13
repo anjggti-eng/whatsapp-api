@@ -1,0 +1,27 @@
+{
+  "name": "@wa/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@wa/types": "workspace:*",
+    "@wa/whatsapp": "workspace:*",
+    "amqplib": "^0.10.4",
+    "drizzle-orm": "^0.33.0",
+    "ioredis": "^5.4.1",
+    "postgres": "^3.4.4",
+    "pino": "^9.3.2"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.5",
+    "tsx": "^4.16.2",
+    "typescript": "^5.5.4"
+  }
+}

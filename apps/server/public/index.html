@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WA Multi-Session</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 font-sans antialiased">
+
+<div id="auth-screen" class="min-h-screen flex items-center justify-center">
+  <div class="bg-gray-900 p-8 rounded-2xl shadow-2xl w-full max-w-md border border-gray-800">
+    <div class="text-center mb-8">
+      <i class="fab fa-whatsapp text-5xl text-green-500 mb-4"></i>
+      <h1 class="text-2xl font-bold">WA Multi-Session</h1>
+      <p class="text-gray-400 text-sm mt-1">API Universal WhatsApp</p>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">API Key</label>
+        <input id="api-key-input" type="text" value="dev-key" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100">
+      </div>
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">Tenant ID</label>
+        <input id="tenant-id-input" type="text" value="tenant_default" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100">
+      </div>
+      <button onclick="enterApp()" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2.5 rounded-lg transition">
+        <i class="fas fa-sign-in-alt mr-2"></i>Entrar
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="app-screen" class="hidden min-h-screen">
+  <nav class="bg-gray-900 border-b border-gray-800 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <i class="fab fa-whatsapp text-2xl text-green-500"></i>
+      <span class="font-bold text-lg">WA Multi-Session</span>
+      <span id="status-badge" class="text-xs bg-gray-800 text-gray-400 px-2 py-0.5 rounded-full">dev</span>
+    </div>
+    <div class="flex items-center gap-4 text-sm">
+      <span class="text-gray-400">Tenant: <span id="display-tenant" class="text-gray-200"></span></span>
+      <button onclick="logout()" class="text-gray-400 hover:text-red-400 transition"><i class="fas fa-sign-out-alt"></i></button>
+    </div>
+  </nav>
+
+  <div class="max-w-7xl mx-auto px-6 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Left: Instance List -->
+      <div class="lg:col-span-1 space-y-4">
+        <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-semibold"><i class="fas fa-phone mr-2 text-green-500"></i>Instâncias</h2>
+            <button onclick="showCreateModal()" class="bg-green-600 hover:bg-green-700 text-xs px-3 py-1.5 rounded-lg transition"><i class="fas fa-plus mr-1"></i>Nova</button>
+          </div>
+          <div id="instance-list" class="space-y-2 max-h-[70vh] overflow-y-auto">
+            <div class="text-center text-gray-500 py-8 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Detail Panel -->
+      <div class="lg:col-span-2 space-y-4">
+        <div id="no-selection" class="bg-gray-900 rounded-xl p-12 border border-gray-800 text-center">
+          <i class="fas fa-hand-pointer text-4xl text-gray-600 mb-4"></i>
+          <p class="text-gray-500">Selecione ou crie uma instância</p>
+        </div>
+
+        <div id="detail-panel" class="hidden space-y-4">
+          <!-- Header -->
+          <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 id="detail-name" class="font-bold text-lg"></h2>
+                <p id="detail-id" class="text-xs text-gray-500 font-mono"></p>
+              </div>
+              <div class="flex gap-2">
+                <button id="btn-connect" onclick="connectInstance()" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg text-sm font-medium transition hidden"><i class="fas fa-plug mr-1"></i>Conectar</button>
+                <button id="btn-disconnect" onclick="disconnectInstance()" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg text-sm font-medium transition hidden"><i class="fas fa-power-off mr-1"></i>Desconectar</button>
+              </div>
+            </div>
+            <div class="flex gap-4 mt-3 text-sm">
+              <span class="text-gray-400">Status: <span id="detail-status" class="font-semibold"></span></span>
+              <span class="text-gray-400">Número: <span id="detail-number" class="font-mono">-</span></span>
+            </div>
+          </div>
+
+          <!-- QR Code -->
+          <div id="qr-container" class="bg-gray-900 rounded-xl p-6 border border-gray-800 text-center hidden">
+            <h3 class="text-sm text-gray-400 mb-3"><i class="fas fa-qrcode mr-2 text-green-500"></i>Escaneie o QR Code</h3>
+            <div id="qr-canvas" class="inline-block bg-white p-3 rounded-xl"></div>
+            <p class="text-xs text-gray-500 mt-3">Abra o WhatsApp > Aparelhos conectados > Conectar</p>
+          </div>
+
+          <!-- Tabs -->
+          <div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+            <div class="flex border-b border-gray-800 overflow-x-auto">
+              <button onclick="switchTab('messages')" id="tab-messages-btn" class="tab-btn flex-1 px-4 py-3 text-sm font-medium text-gray-400 hover:text-gray-200 border-b-2 border-transparent whitespace-nowrap" data-tab="messages">
+                <i class="fas fa-comment mr-2"></i>Enviar
+              </button>
+              <button onclick="switchTab('campaigns')" id="tab-campaigns-btn" class="tab-btn flex-1 px-4 py-3 text-sm font-medium text-gray-400 hover:text-gray-200 border-b-2 border-transparent whitespace-nowrap" data-tab="campaigns">
+                <i class="fas fa-bullhorn mr-2"></i>Campanha
+              </button>
+              <button onclick="switchTab('chatbot')" id="tab-chatbot-btn" class="tab-btn flex-1 px-4 py-3 text-sm font-medium text-gray-400 hover:text-gray-200 border-b-2 border-transparent whitespace-nowrap" data-tab="chatbot">
+                <i class="fas fa-robot mr-2"></i>Chatbot
+              </button>
+              <button onclick="switchTab('automations')" id="tab-automations-btn" class="tab-btn flex-1 px-4 py-3 text-sm font-medium text-gray-400 hover:text-gray-200 border-b-2 border-transparent whitespace-nowrap" data-tab="automations">
+                <i class="fas fa-cogs mr-2"></i>Automação
+              </button>
+              <button onclick="switchTab('webhook')" id="tab-webhook-btn" class="tab-btn flex-1 px-4 py-3 text-sm font-medium text-gray-400 hover:text-gray-200 border-b-2 border-transparent whitespace-nowrap" data-tab="webhook">
+                <i class="fas fa-link mr-2"></i>Webhook
+              </button>
+            </div>
+
+            <!-- Messages Tab -->
+            <div id="tab-messages" class="tab-content p-4">
+              <div class="space-y-3">
+                <div>
+                  <label class="text-sm text-gray-400 block mb-1">Número (DDD + telefone)</label>
+                  <input id="msg-to" type="text" placeholder="5511999999999" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100 text-sm">
+                </div>
+                <div>
+                  <label class="text-sm text-gray-400 block mb-1">Mensagem</label>
+                  <textarea id="msg-content" rows="3" placeholder="Digite a mensagem..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100 text-sm"></textarea>
+                </div>
+                <button onclick="sendMessage()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition">
+                  <i class="fas fa-paper-plane mr-2"></i>Enviar
+                </button>
+                <div id="msg-result" class="text-sm hidden"></div>
+              </div>
+            </div>
+
+            <!-- Campaigns Tab -->
+            <div id="tab-campaigns" class="tab-content p-4 hidden">
+              <div class="space-y-4">
+                <!-- New Campaign Form -->
+                <div class="bg-gray-800/50 rounded-lg p-4 border border-gray-700/50">
+                  <h4 class="font-medium text-gray-200 mb-3"><i class="fas fa-bullhorn text-blue-500 mr-2"></i>Nova Campanha</h4>
+                  <div class="space-y-3">
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Nome da campanha</label>
+                      <input id="camp-name" type="text" placeholder="Black Friday" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 text-gray-100 text-sm">
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Mensagem (opcional se tiver mídia)</label>
+                      <textarea id="camp-msg" rows="2" placeholder="Digite a mensagem..." class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 text-gray-100 text-sm"></textarea>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Mídia (imagem, vídeo, áudio, documento)</label>
+                      <div class="flex gap-2">
+                        <input id="camp-file" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-300 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-blue-600 file:text-white file:text-xs hover:file:bg-blue-700">
+                        <button onclick="document.getElementById('camp-file').value='';clearFilePreview()" class="text-gray-500 hover:text-gray-300 text-sm px-2" title="Remover arquivo"><i class="fas fa-times"></i></button>
+                      </div>
+                      <div id="camp-file-preview" class="mt-2 hidden"></div>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Contatos (um por linha)</label>
+                      <textarea id="camp-contacts" rows="4" placeholder="5511999999991&#10;5511999999992&#10;5511999999993" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 text-gray-100 text-sm"></textarea>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Agendar para (opcional)</label>
+                      <input id="camp-schedule" type="datetime-local" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 text-gray-100 text-sm">
+                    </div>
+                    <div class="flex gap-2 items-center">
+                      <button onclick="startCampaign()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition">
+                        <i class="fas fa-rocket mr-2"></i>Iniciar Campanha
+                      </button>
+                      <span id="camp-instance-info" class="text-xs text-gray-500"></span>
+                    </div>
+                    <div id="camp-result" class="text-sm hidden"></div>
+                  </div>
+                </div>
+
+                <!-- Campaign History -->
+                <div>
+                  <h4 class="font-medium text-gray-300 mb-2 text-sm flex items-center gap-2">
+                    <i class="fas fa-history text-gray-500"></i> Histórico de Campanhas
+                    <span id="camp-count" class="text-xs text-gray-600"></span>
+                  </h4>
+                  <div id="camp-list" class="space-y-2 max-h-80 overflow-y-auto pr-1">
+                    <div class="text-center text-gray-600 text-sm py-8">Nenhuma campanha ainda</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Campaign Detail Modal -->
+            <div id="camp-detail-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50">
+              <div class="bg-gray-900 p-6 rounded-xl border border-gray-800 w-full max-w-lg mx-4 max-h-[80vh] overflow-y-auto">
+                <h3 class="font-bold mb-1" id="camp-detail-name"><i class="fas fa-bullhorn text-blue-500 mr-2"></i></h3>
+                <p class="text-xs text-gray-500 mb-4" id="camp-detail-meta"></p>
+                <div class="mb-4 flex gap-3 text-sm">
+                  <span class="bg-gray-800 px-3 py-1 rounded-full" id="camp-detail-status"></span>
+                  <span class="text-gray-400" id="camp-detail-stats"></span>
+                </div>
+                <div class="max-h-60 overflow-y-auto">
+                  <table class="w-full text-xs">
+                    <thead><tr class="text-gray-500"><th class="text-left pb-1">Contato</th><th class="text-left pb-1">Status</th><th class="text-left pb-1">Erro</th></tr></thead>
+                    <tbody id="camp-detail-contacts"></tbody>
+                  </table>
+                </div>
+                <button onclick="closeCampDetail()" class="mt-4 bg-gray-800 hover:bg-gray-700 text-gray-300 px-4 py-2 rounded-lg text-sm transition w-full">Fechar</button>
+              </div>
+            </div>
+
+            <!-- Chatbot Tab -->
+            <div id="tab-chatbot" class="tab-content p-4 hidden">
+              <div class="space-y-4">
+                <div class="bg-gray-800/50 rounded-lg p-4 border border-gray-700/50">
+                  <h4 class="font-medium text-gray-200 mb-3"><i class="fas fa-plus-circle text-green-500 mr-2"></i>Nova Regra</h4>
+                  <div class="space-y-3">
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Nome da regra</label>
+                      <input id="cb-name" type="text" placeholder="Atendimento humano" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100 text-sm">
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Palavra-chave</label>
+                      <input id="cb-keyword" type="text" placeholder="falar com atendente" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100 text-sm">
+                    </div>
+                    <div class="flex gap-2">
+                      <select id="cb-match" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 text-sm text-gray-300">
+                        <option value="contains">Contém</option>
+                        <option value="exact">Exato</option>
+                        <option value="starts">Começa com</option>
+                      </select>
+                      <select id="cb-type" class="bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 text-sm text-gray-300">
+                        <option value="text">Texto</option>
+                        <option value="media">Mídia</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Resposta</label>
+                      <textarea id="cb-response" rows="2" placeholder="Olá! Um atendente vai falar com você em breve." class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100 text-sm"></textarea>
+                    </div>
+                    <button onclick="createChatbotRule()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition">
+                      <i class="fas fa-save mr-2"></i>Criar Regra
+                    </button>
+                    <div id="cb-result" class="text-sm hidden"></div>
+                  </div>
+                </div>
+                <div>
+                  <h4 class="font-medium text-gray-300 mb-2 text-sm flex items-center gap-2">
+                    <i class="fas fa-list text-gray-500"></i> Regras Ativas
+                    <span id="cb-count" class="text-xs text-gray-600"></span>
+                  </h4>
+                  <div id="cb-list" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    <div class="text-center text-gray-600 text-sm py-8">Nenhuma regra ainda</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Automations Tab -->
+            <div id="tab-automations" class="tab-content p-4 hidden">
+              <div class="space-y-4">
+                <div class="bg-gray-800/50 rounded-lg p-4 border border-gray-700/50">
+                  <h4 class="font-medium text-gray-200 mb-3"><i class="fas fa-plus-circle text-blue-500 mr-2"></i>Nova Automação</h4>
+                  <div class="space-y-3">
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Nome</label>
+                      <input id="auto-name" type="text" placeholder="Responder ao recibir mensagem" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 text-gray-100 text-sm">
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Disparador (Trigger)</label>
+                      <select id="auto-trigger" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 text-sm text-gray-300">
+                        <option value="message_received">Mensagem recebida</option>
+                        <option value="campaign_completed">Campanha concluída</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Ação</label>
+                      <select id="auto-action" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2.5 text-sm text-gray-300">
+                        <option value="send_message">Enviar mensagem</option>
+                        <option value="webhook">Chamar Webhook</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="text-xs text-gray-400 block mb-1">Mensagem de resposta</label>
+                      <textarea id="auto-msg" rows="2" placeholder="Obrigado pelo contato!" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-blue-500 text-gray-100 text-sm"></textarea>
+                    </div>
+                    <button onclick="createAutomation()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition">
+                      <i class="fas fa-save mr-2"></i>Criar Automação
+                    </button>
+                    <div id="auto-result" class="text-sm hidden"></div>
+                  </div>
+                </div>
+                <div>
+                  <h4 class="font-medium text-gray-300 mb-2 text-sm flex items-center gap-2">
+                    <i class="fas fa-list text-gray-500"></i> Automações
+                    <span id="auto-count" class="text-xs text-gray-600"></span>
+                  </h4>
+                  <div id="auto-list" class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    <div class="text-center text-gray-600 text-sm py-8">Nenhuma automação ainda</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Webhook Tab -->
+            <div id="tab-webhook" class="tab-content p-4 hidden">
+              <div class="space-y-3">
+                <div>
+                  <label class="text-sm text-gray-400 block mb-1">URL do Webhook</label>
+                  <input id="wh-url" type="url" placeholder="https://meuservidor.com/webhook" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100 text-sm">
+                </div>
+                <div>
+                  <label class="text-sm text-gray-400 block mb-2">Eventos</label>
+                  <div class="flex gap-4 text-sm">
+                    <label class="flex items-center gap-2"><input type="checkbox" value="message" checked class="rounded bg-gray-800 border-gray-600"> message</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" value="ack" class="rounded bg-gray-800 border-gray-600"> ack</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" value="connection" class="rounded bg-gray-800 border-gray-600"> connection</label>
+                  </div>
+                </div>
+                <button onclick="saveWebhook()" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition">
+                  <i class="fas fa-save mr-2"></i>Salvar Webhook
+                </button>
+                <div id="wh-result" class="text-sm hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Create Modal -->
+<div id="create-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50">
+  <div class="bg-gray-900 p-6 rounded-xl border border-gray-800 w-full max-w-md mx-4">
+    <h3 class="font-bold mb-4"><i class="fas fa-plus-circle text-green-500 mr-2"></i>Nova Instância</h3>
+    <div class="space-y-3">
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">Nome</label>
+        <input id="new-name" type="text" placeholder="Meu WhatsApp" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-green-500 text-gray-100 text-sm">
+      </div>
+      <div class="flex gap-2">
+        <button onclick="createInstance()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition flex-1">
+          <i class="fas fa-check mr-1"></i>Criar
+        </button>
+        <button onclick="closeModal()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-4 py-2.5 rounded-lg text-sm transition">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let API_KEY = "dev-key"
+let TENANT_ID = "tenant_default"
+let SELECTED_ID = null
+let qrWs = null
+let dashWs = null
+let qrCodeInstance = null
+const BASE = window.location.origin
+
+function enterApp() {
+  API_KEY = document.getElementById("api-key-input").value
+  TENANT_ID = document.getElementById("tenant-id-input").value
+  document.getElementById("auth-screen").classList.add("hidden")
+  document.getElementById("app-screen").classList.remove("hidden")
+  document.getElementById("display-tenant").textContent = TENANT_ID
+  loadInstances()
+  loadCampaigns()
+  loadChatbotRules()
+  loadAutomations()
+  connectDashboard()
+}
+
+function logout() {
+  if (qrWs) qrWs.close()
+  if (dashWs) dashWs.close()
+  document.getElementById("app-screen").classList.add("hidden")
+  document.getElementById("auth-screen").classList.remove("hidden")
+}
+
+function headers(body) {
+  const h = { "x-api-key": API_KEY, "x-tenant-id": TENANT_ID }
+  if (body !== undefined) h["Content-Type"] = "application/json"
+  return h
+}
+
+async function loadInstances() {
+  const el = document.getElementById("instance-list")
+  try {
+    const res = await fetch(`${BASE}/instances`, { headers: headers(undefined) })
+    const list = await res.json()
+    if (list.length === 0) {
+      el.innerHTML = `<div class="text-center text-gray-500 py-8 text-sm"><i class="fas fa-plus-circle mr-2"></i>Crie uma instância</div>`
+      return
+    }
+    el.innerHTML = list.map(i => renderInstanceCard(i)).join("")
+  } catch (e) {
+    el.innerHTML = `<div class="text-center text-red-400 py-8 text-sm">Erro ao carregar</div>`
+  }
+}
+
+function renderInstanceCard(inst) {
+  const colors = { connected: "bg-green-500", disconnected: "bg-gray-600", connecting: "bg-yellow-500", qr: "bg-yellow-500", error: "bg-red-500" }
+  const color = colors[inst.status] || "bg-gray-600"
+  const sel = SELECTED_ID === inst.id ? "ring-2 ring-green-500" : ""
+  return `<div id="inst-${inst.id}" onclick="selectInstance('${inst.id}')" class="bg-gray-800 hover:bg-gray-750 rounded-lg p-3 cursor-pointer transition border border-gray-700 ${sel}">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2 h-2 rounded-full ${color} shrink-0"></span>
+        <span class="instance-name text-sm font-medium truncate">${inst.name}</span>
+      </div>
+      <span class="text-xs text-gray-500 shrink-0">${inst.status}</span>
+    </div>
+    ${inst.number ? `<div class="text-xs text-gray-500 mt-1 ml-4 font-mono">${inst.number}</div>` : ""}
+  </div>`
+}
+
+function selectInstance(id) {
+  SELECTED_ID = id
+  loadDetail(id)
+  document.querySelectorAll(".instance-card").forEach(el => el.classList.remove("ring-2", "ring-green-500"))
+  document.getElementById(`inst-${id}`)?.classList.add("ring-2", "ring-green-500")
+  const info = document.getElementById("camp-instance-info")
+  const inst = document.querySelector(`#inst-${id} .instance-name`)
+  if (info && inst) info.textContent = `Instância: ${inst.textContent}`
+  else if (info) info.textContent = `Instância: ${id}`
+}
+
+async function loadDetail(id) {
+  try {
+    const res = await fetch(`${BASE}/instances/${id}`, { headers: headers(undefined) })
+    const inst = await res.json()
+
+    document.getElementById("no-selection").classList.add("hidden")
+    document.getElementById("detail-panel").classList.remove("hidden")
+    document.getElementById("detail-name").textContent = inst.name
+    document.getElementById("detail-id").textContent = id
+    document.getElementById("detail-status").textContent = inst.status
+    document.getElementById("detail-number").textContent = inst.number || "-"
+
+    const connectBtn = document.getElementById("btn-connect")
+    const disconnectBtn = document.getElementById("btn-disconnect")
+    connectBtn.classList.add("hidden")
+    disconnectBtn.classList.add("hidden")
+
+    if (inst.status === "disconnected" || inst.status === "error") {
+      connectBtn.classList.remove("hidden")
+      document.getElementById("qr-container").classList.add("hidden")
+    } else if (inst.status === "connected") {
+      disconnectBtn.classList.remove("hidden")
+      document.getElementById("qr-container").classList.add("hidden")
+    } else {
+      connectBtn.classList.remove("hidden")
+      connectBtn.innerHTML = '<i class="fas fa-sync mr-1"></i>Reconectar'
+    }
+
+    const qrContainer = document.getElementById("qr-container")
+    if (inst.status === "qr" || inst.status === "connecting") {
+      qrContainer.classList.remove("hidden")
+      connectQRWS(id)
+    }
+
+    const statusEl = document.getElementById("detail-status")
+    statusEl.className = "font-semibold " + (
+      inst.status === "connected" ? "text-green-400" :
+      inst.status === "connecting" || inst.status === "qr" ? "text-yellow-400" :
+      inst.status === "error" ? "text-red-400" : "text-gray-400"
+    )
+  } catch (e) { console.error(e) }
+}
+
+async function connectInstance() {
+  if (!SELECTED_ID) return
+  try {
+    const res = await fetch(`${BASE}/instances/${SELECTED_ID}/connect`, {
+      method: "POST", headers: headers(undefined)
+    })
+    const data = await res.json()
+    document.getElementById("qr-container").classList.remove("hidden")
+    connectQRWS(SELECTED_ID)
+    setTimeout(() => loadDetail(SELECTED_ID), 1500)
+  } catch (e) { console.error(e) }
+}
+
+async function disconnectInstance() {
+  if (!SELECTED_ID) return
+  try {
+    await fetch(`${BASE}/instances/${SELECTED_ID}/disconnect`, {
+      method: "POST", headers: headers(undefined)
+    })
+    if (qrWs) { qrWs.close(); qrWs = null }
+    document.getElementById("qr-container").classList.add("hidden")
+    if (qrCodeInstance) { qrCodeInstance.clear(); qrCodeInstance = null }
+    loadDetail(SELECTED_ID)
+  } catch (e) { console.error(e) }
+}
+
+function connectQRWS(instanceId) {
+  if (qrWs) { qrWs.close(); qrWs = null }
+
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+  qrWs = new WebSocket(`${protocol}//${window.location.host}/ws/qr/${instanceId}`)
+
+  qrWs.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data)
+      if (data.type === "qr" && data.qrCode) {
+        renderQR(data.qrCode)
+      }
+    } catch { /* ignore */ }
+  }
+
+  qrWs.onerror = (err) => {
+    console.error("QR WS error:", err)
+  }
+
+  qrWs.onclose = () => {
+    qrWs = null
+  }
+}
+
+function renderQR(qrData) {
+  const container = document.getElementById("qr-canvas")
+  container.innerHTML = ""
+
+  try {
+    if (typeof QRCode !== "undefined") {
+      qrCodeInstance = new QRCode(container, {
+        text: qrData,
+        width: 200,
+        height: 200,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      })
+    } else {
+      container.innerHTML = `<pre class="text-xs text-gray-800 max-w-xs overflow-hidden break-all">${qrData}</pre>`
+    }
+  } catch (e) {
+    container.innerHTML = `<pre class="text-xs text-gray-800 max-w-xs overflow-hidden break-all">${qrData}</pre>`
+  }
+}
+
+function connectDashboard() {
+  if (dashWs) dashWs.close()
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+  const ws = new WebSocket(`${protocol}//${window.location.host}/ws/dashboard/${TENANT_ID}`)
+  dashWs = ws
+  ws.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data)
+      if (data.type === "connection") {
+        loadInstances()
+        if (SELECTED_ID) loadDetail(SELECTED_ID)
+      }
+      if (data.type && data.type.startsWith("campaign")) {
+        loadCampaigns()
+      }
+      if (data.type === "stats") {
+        loadCampaigns()
+      }
+    } catch (_) {}
+  }
+  ws.onclose = () => { setTimeout(connectDashboard, 3000) }
+}
+
+function showCreateModal() {
+  document.getElementById("create-modal").classList.remove("hidden")
+}
+
+function closeModal() {
+  document.getElementById("create-modal").classList.add("hidden")
+}
+
+async function createInstance() {
+  const name = document.getElementById("new-name").value
+  if (!name) return
+  try {
+    await fetch(`${BASE}/instances`, {
+      method: "POST", headers: headers({}), body: JSON.stringify({ name })
+    })
+    document.getElementById("new-name").value = ""
+    closeModal()
+    loadInstances()
+  } catch (e) { console.error(e) }
+}
+
+async function sendMessage() {
+  const to = document.getElementById("msg-to").value
+  const content = document.getElementById("msg-content").value
+  const result = document.getElementById("msg-result")
+  result.classList.remove("hidden")
+  if (!to || !content) { result.innerHTML = '<span class="text-red-400">Preencha todos os campos</span>'; return }
+
+  try {
+    const res = await fetch(`${BASE}/instances/${SELECTED_ID}/messages`, {
+      method: "POST", headers: headers({}), body: JSON.stringify({ to, content })
+    })
+    const data = await res.json()
+    if (data.success) {
+      result.innerHTML = '<span class="text-green-400"><i class="fas fa-check mr-1"></i>Enviada!</span>'
+    } else {
+      result.innerHTML = `<span class="text-red-400">${data.error}</span>`
+    }
+  } catch (e) {
+    result.innerHTML = '<span class="text-red-400">Erro de conexão</span>'
+  }
+}
+
+function loadCampaigns() {
+  fetch(`${BASE}/campaigns`, { headers: headers() })
+    .then(r => r.json())
+    .then(list => {
+      const el = document.getElementById("camp-list")
+      const count = document.getElementById("camp-count")
+      count.textContent = `(${list.length})`
+      if (!list.length) {
+        el.innerHTML = '<div class="text-center text-gray-600 text-sm py-8">Nenhuma campanha ainda</div>'
+        return
+      }
+      el.innerHTML = list.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(c => {
+        const statusColors = { running: "text-blue-400", completed: "text-green-400", partial: "text-yellow-400", failed: "text-red-400", cancelled: "text-gray-500", pending: "text-gray-400", scheduled: "text-purple-400" }
+        const icons = { running: "fa-spinner fa-pulse", completed: "fa-check-circle", partial: "fa-exclamation-triangle", failed: "fa-times-circle", cancelled: "fa-ban", pending: "fa-clock", scheduled: "fa-calendar" }
+        return `<div class="bg-gray-800/50 rounded-lg p-3 border border-gray-700/50 hover:border-gray-600/50 cursor-pointer transition" onclick="showCampDetail('${c.id}')">
+          <div class="flex justify-between items-start">
+            <div>
+              <div class="font-medium text-sm text-gray-200">${esc(c.name)} ${c.mediaUrl ? `<i class="fas fa-paperclip text-blue-500 ml-1"></i>` : ''}</div>
+              <div class="text-xs text-gray-500 mt-0.5">${c.mediaUrl ? `${c.mediaType} &middot; ` : ''}${c.stats.sent}/${c.stats.total} enviados &middot; ${c.scheduledAt ? `Agendado: ${new Date(c.scheduledAt).toLocaleString()}` : new Date(c.createdAt).toLocaleString()}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs ${statusColors[c.status] || 'text-gray-400'}"><i class="fas ${icons[c.status] || 'fa-clock'} mr-1"></i>${c.status}</span>
+              ${c.status === 'running' ? `<button onclick="event.stopPropagation();cancelCampaign('${c.id}')" class="text-red-500 hover:text-red-400 text-xs px-2 py-1 rounded bg-red-500/10 hover:bg-red-500/20 transition"><i class="fas fa-stop mr-1"></i>Cancelar</button>` : ''}
+            </div>
+          </div>
+        </div>`
+      }).join('')
+    })
+    .catch(() => {})
+}
+
+async function showCampDetail(id) {
+  try {
+    const res = await fetch(`${BASE}/campaigns/${id}`, { headers: headers() })
+    const c = await res.json()
+    document.getElementById("camp-detail-name").innerHTML = `<i class="fas fa-bullhorn text-blue-500 mr-2"></i>${esc(c.name)}`
+    document.getElementById("camp-detail-name").innerHTML = `<i class="fas fa-bullhorn text-blue-500 mr-2"></i>${esc(c.name)} ${c.mediaUrl ? '<i class="fas fa-paperclip text-blue-400 text-xs"></i>' : ''}`
+    document.getElementById("camp-detail-meta").textContent = `ID: ${c.id}  |  ${new Date(c.createdAt).toLocaleString()}  |  Instância: ${c.instanceId}`
+    document.getElementById("camp-detail-status").innerHTML = `<i class="fas ${c.status === 'running' ? 'fa-spinner fa-pulse' : c.status === 'completed' ? 'fa-check-circle' : c.status === 'scheduled' ? 'fa-calendar' : 'fa-times-circle'} mr-1"></i>${c.status}${c.scheduledAt ? ' - ' + new Date(c.scheduledAt).toLocaleString() : ''}`
+    document.getElementById("camp-detail-stats").textContent = `${c.stats.sent} enviados / ${c.stats.failed} falhas / ${c.stats.total} total`
+    let mediaEl = document.getElementById("camp-detail-media")
+    if (!mediaEl) {
+      mediaEl = document.createElement("div")
+      mediaEl.id = "camp-detail-media"
+      mediaEl.className = "mb-2"
+      document.getElementById("camp-detail-meta").insertAdjacentElement('afterend', mediaEl)
+    }
+    if (c.mediaUrl) {
+      mediaEl.innerHTML = c.mediaType === 'image'
+        ? `<img src="${c.mediaUrl}" class="max-h-32 rounded border border-gray-700">`
+        : `<a href="${c.mediaUrl}" target="_blank" class="text-blue-400 hover:text-blue-300 text-xs"><i class="fas fa-file mr-1"></i>${esc(c.mediaFileName || c.mediaUrl)}</a>`
+    } else {
+      mediaEl.innerHTML = ''
+    }
+    const tbody = document.getElementById("camp-detail-contacts")
+    const statusIcon = { pending: "fa-clock text-gray-500", sent: "fa-check-circle text-green-400", failed: "fa-times-circle text-red-400" }
+    tbody.innerHTML = c.contacts.map(co => `<tr><td class="py-1 pr-4 font-mono text-gray-300">${co.phone}</td><td class="py-1"><span class="${statusIcon[co.status] || 'text-gray-500'}"><i class="fas ${statusIcon[co.status]?.split(' ')[0]} mr-1"></i>${co.status}</span></td><td class="py-1 text-red-400">${co.error || ''}</td></tr>`).join('')
+    document.getElementById("camp-detail-modal").classList.remove("hidden")
+  } catch (e) {}
+}
+
+function closeCampDetail() {
+  document.getElementById("camp-detail-modal").classList.add("hidden")
+}
+
+async function cancelCampaign(id) {
+  if (!confirm("Cancelar esta campanha?")) return
+  try {
+    await fetch(`${BASE}/campaigns/${id}`, { method: "PATCH", headers: headers({}), body: JSON.stringify({ status: "cancelled" }) })
+    loadCampaigns()
+  } catch (e) {}
+}
+
+function clearFilePreview() {
+  const p = document.getElementById("camp-file-preview")
+  p.classList.add("hidden"); p.innerHTML = ""
+  document.getElementById("camp-file").value = ""
+}
+
+function previewFile(file) {
+  const p = document.getElementById("camp-file-preview")
+  if (!file) { p.classList.add("hidden"); p.innerHTML = ""; return }
+  p.classList.remove("hidden")
+  if (file.type.startsWith("image/")) {
+    const reader = new FileReader()
+    reader.onload = e => { p.innerHTML = `<img src="${e.target.result}" class="max-h-20 rounded border border-gray-700">` }
+    reader.readAsDataURL(file)
+  } else {
+    p.innerHTML = `<div class="flex items-center gap-2 text-xs text-gray-400"><i class="fas fa-file text-blue-400"></i>${esc(file.name)} (${(file.size/1024).toFixed(1)} KB)</div>`
+  }
+}
+
+document.getElementById("camp-file")?.addEventListener("change", function() {
+  if (this.files?.[0]) previewFile(this.files[0])
+  else clearFilePreview()
+})
+
+async function startCampaign() {
+  const name = document.getElementById("camp-name").value
+  const content = document.getElementById("camp-msg").value
+  const fileInput = document.getElementById("camp-file")
+  const contactsRaw = document.getElementById("camp-contacts").value
+  const scheduledRaw = document.getElementById("camp-schedule").value
+  const result = document.getElementById("camp-result")
+  result.classList.remove("hidden")
+  if (!SELECTED_ID) { result.innerHTML = '<span class="text-red-400">Selecione uma instância primeiro</span>'; return }
+  if (!name) { result.innerHTML = '<span class="text-red-400">Informe o nome da campanha</span>'; return }
+  if (!content && !fileInput?.files?.length) { result.innerHTML = '<span class="text-red-400">Adicione uma mensagem ou uma mídia</span>'; return }
+
+  const contacts = contactsRaw.split("\n").map(s => s.trim()).filter(Boolean)
+  if (contacts.length === 0) { result.innerHTML = '<span class="text-red-400">Adicione pelo menos um contato</span>'; return }
+
+  result.innerHTML = '<span class="text-blue-400"><i class="fas fa-spinner fa-pulse mr-1"></i>Enviando arquivo...</span>'
+
+  let mediaUrl, mediaType, mediaFileName
+  if (fileInput?.files?.length) {
+    const form = new FormData()
+    form.append("file", fileInput.files[0])
+    try {
+      const uploadRes = await fetch(`${BASE}/upload`, {
+        method: "POST",
+        headers: { "x-api-key": API_KEY },
+        body: form
+      })
+      const uploadData = await uploadRes.json()
+      if (!uploadData.url) throw new Error(uploadData.error || "Upload failed")
+      mediaUrl = uploadData.url
+      mediaType = uploadData.mediaType
+      mediaFileName = uploadData.fileName
+    } catch (e) {
+      result.innerHTML = '<span class="text-red-400">Erro ao enviar arquivo</span>'
+      return
+    }
+  }
+
+  const scheduledAt = scheduledRaw ? new Date(scheduledRaw).toISOString() : undefined
+
+  result.innerHTML = '<span class="text-blue-400"><i class="fas fa-spinner fa-pulse mr-1"></i>Criando campanha...</span>'
+  try {
+    const body = { instanceId: SELECTED_ID, name, messageType: mediaUrl ? (mediaType || "image") : "text", messageContent: content, contacts }
+    if (mediaUrl) Object.assign(body, { mediaUrl, mediaType, mediaFileName })
+    if (scheduledAt) body.scheduledAt = scheduledAt
+    const res = await fetch(`${BASE}/campaigns`, {
+      method: "POST", headers: headers({}),
+      body: JSON.stringify(body)
+    })
+    const data = await res.json()
+    if (data.id) {
+      const label = scheduledAt ? 'agendada' : 'criada'
+      result.innerHTML = `<span class="text-green-400"><i class="fas fa-check mr-1"></i>Campanha "${esc(data.name)}" ${label}!</span>`
+      document.getElementById("camp-name").value = ""
+      document.getElementById("camp-msg").value = ""
+      document.getElementById("camp-contacts").value = ""
+      document.getElementById("camp-schedule").value = ""
+      clearFilePreview()
+      loadCampaigns()
+    } else {
+      result.innerHTML = `<span class="text-red-400">${data.error || 'Erro desconhecido'}</span>`
+    }
+  } catch (e) {
+    result.innerHTML = '<span class="text-red-400">Erro ao criar campanha</span>'
+  }
+}
+
+// ─── Chatbot ───────────────────────────
+function loadChatbotRules() {
+  fetch(`${BASE}/chatbot-rules`, { headers: headers() })
+    .then(r => r.json())
+    .then(list => {
+      document.getElementById("cb-count").textContent = `(${list.length})`
+      const el = document.getElementById("cb-list")
+      if (!list.length) {
+        el.innerHTML = '<div class="text-center text-gray-600 text-sm py-8">Nenhuma regra ainda</div>'
+        return
+      }
+      el.innerHTML = list.map(r => `<div class="bg-gray-800/50 rounded-lg p-3 border border-gray-700/50 flex justify-between items-start">
+        <div>
+          <div class="font-medium text-sm text-gray-200">${esc(r.name)}</div>
+          <div class="text-xs text-gray-500 mt-0.5">"${esc(r.keyword)}" → ${r.responseType === 'media' ? '<i class="fas fa-file mr-1"></i>' : ''}${esc(r.responseContent).slice(0, 60)}</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-xs ${r.isActive ? 'text-green-400' : 'text-gray-500'}">${r.isActive ? 'ativo' : 'inativo'}</span>
+          <button onclick="deleteChatbotRule('${r.id}')" class="text-red-500 hover:text-red-400 text-xs"><i class="fas fa-trash"></i></button>
+        </div>
+      </div>`).join('')
+    })
+    .catch(() => {})
+}
+
+async function createChatbotRule() {
+  const name = document.getElementById("cb-name").value
+  const keyword = document.getElementById("cb-keyword").value
+  const matchType = document.getElementById("cb-match").value
+  const responseType = document.getElementById("cb-type").value
+  const responseContent = document.getElementById("cb-response").value
+  const result = document.getElementById("cb-result")
+  result.classList.remove("hidden")
+  if (!name || !keyword || !responseContent) { result.innerHTML = '<span class="text-red-400">Preencha todos os campos</span>'; return }
+  try {
+    const res = await fetch(`${BASE}/chatbot-rules`, {
+      method: "POST", headers: headers({}),
+      body: JSON.stringify({ instanceId: SELECTED_ID, name, keyword, matchType, responseType, responseContent, isActive: true })
+    })
+    const data = await res.json()
+    if (data.id) {
+      result.innerHTML = '<span class="text-green-400"><i class="fas fa-check mr-1"></i>Regra criada!</span>'
+      document.getElementById("cb-name").value = ""
+      document.getElementById("cb-keyword").value = ""
+      document.getElementById("cb-response").value = ""
+      loadChatbotRules()
+    } else {
+      result.innerHTML = `<span class="text-red-400">${data.error || 'Erro'}</span>`
+    }
+  } catch (e) { result.innerHTML = '<span class="text-red-400">Erro</span>' }
+}
+
+async function deleteChatbotRule(id) {
+  if (!confirm("Excluir regra?")) return
+  try {
+    await fetch(`${BASE}/chatbot-rules/${id}`, { method: "DELETE", headers: headers() })
+    loadChatbotRules()
+  } catch (e) {}
+}
+
+// ─── Automations ───────────────────────
+function loadAutomations() {
+  fetch(`${BASE}/automations`, { headers: headers() })
+    .then(r => r.json())
+    .then(list => {
+      document.getElementById("auto-count").textContent = `(${list.length})`
+      const el = document.getElementById("auto-list")
+      if (!list.length) {
+        el.innerHTML = '<div class="text-center text-gray-600 text-sm py-8">Nenhuma automação ainda</div>'
+        return
+      }
+      el.innerHTML = list.map(a => `<div class="bg-gray-800/50 rounded-lg p-3 border border-gray-700/50 flex justify-between items-start">
+        <div>
+          <div class="font-medium text-sm text-gray-200">${esc(a.name)}</div>
+          <div class="text-xs text-gray-500 mt-0.5">${a.trigger.type} → ${a.actions.map((ac: any) => ac.type).join(', ')}</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-xs ${a.isActive ? 'text-green-400' : 'text-gray-500'}">${a.isActive ? 'ativo' : 'inativo'}</span>
+          <button onclick="deleteAutomation('${a.id}')" class="text-red-500 hover:text-red-400 text-xs"><i class="fas fa-trash"></i></button>
+        </div>
+      </div>`).join('')
+    })
+    .catch(() => {})
+}
+
+async function createAutomation() {
+  const name = document.getElementById("auto-name").value
+  const triggerType = document.getElementById("auto-trigger").value
+  const actionType = document.getElementById("auto-action").value
+  const msg = document.getElementById("auto-msg").value
+  const result = document.getElementById("auto-result")
+  result.classList.remove("hidden")
+  if (!name || !msg) { result.innerHTML = '<span class="text-red-400">Preencha nome e mensagem</span>'; return }
+  try {
+    const body = {
+      name, isActive: true,
+      trigger: { type: triggerType, instanceId: SELECTED_ID },
+      actions: [{ type: actionType, instanceId: SELECTED_ID, messageContent: msg }]
+    }
+    const res = await fetch(`${BASE}/automations`, {
+      method: "POST", headers: headers({}), body: JSON.stringify(body)
+    })
+    const data = await res.json()
+    if (data.id) {
+      result.innerHTML = '<span class="text-green-400"><i class="fas fa-check mr-1"></i>Automação criada!</span>'
+      document.getElementById("auto-name").value = ""
+      document.getElementById("auto-msg").value = ""
+      loadAutomations()
+    } else {
+      result.innerHTML = `<span class="text-red-400">${data.error || 'Erro'}</span>`
+    }
+  } catch (e) { result.innerHTML = '<span class="text-red-400">Erro</span>' }
+}
+
+async function deleteAutomation(id) {
+  if (!confirm("Excluir automação?")) return
+  try {
+    await fetch(`${BASE}/automations/${id}`, { method: "DELETE", headers: headers() })
+    loadAutomations()
+  } catch (e) {}
+}
+
+function esc(s) {
+  const d = document.createElement("div"); d.textContent = s; return d.innerHTML
+}
+
+async function saveWebhook() {
+  const url = document.getElementById("wh-url").value
+  const events = Array.from(document.querySelectorAll("#tab-webhook input[type=checkbox]:checked")).map(c => c.value)
+  const result = document.getElementById("wh-result")
+  result.classList.remove("hidden")
+  if (!url) { result.innerHTML = '<span class="text-red-400">Informe a URL</span>'; return }
+
+  try {
+    await fetch(`${BASE}/instances/${SELECTED_ID}`, {
+      method: "PATCH", headers: headers({}),
+      body: JSON.stringify({ webhookUrl: url, webhookEvents: events, webhookEnabled: true })
+    })
+    result.innerHTML = '<span class="text-green-400"><i class="fas fa-check mr-1"></i>Webhook salvo!</span>'
+  } catch (e) {
+    result.innerHTML = '<span class="text-red-400">Erro</span>'
+  }
+}
+
+function switchTab(tab) {
+  document.querySelectorAll(".tab-content").forEach(el => el.classList.add("hidden"))
+  document.querySelectorAll(".tab-btn").forEach(el => {
+    el.classList.remove("border-green-500", "text-gray-200")
+    el.classList.add("text-gray-400", "border-transparent")
+  })
+  document.getElementById(`tab-${tab}`).classList.remove("hidden")
+  document.getElementById(`tab-${tab}-btn`).classList.remove("text-gray-400", "border-transparent")
+  document.getElementById(`tab-${tab}-btn`).classList.add("border-green-500", "text-gray-200")
+  if (tab === "campaigns") loadCampaigns()
+  if (tab === "chatbot") loadChatbotRules()
+  if (tab === "automations") loadAutomations()
+}
+
+setInterval(() => {
+  if (document.getElementById("app-screen").classList.contains("hidden")) return
+  loadInstances()
+  if (SELECTED_ID) loadDetail(SELECTED_ID)
+}, 10000)
+</script>
+</body>
+</html>
